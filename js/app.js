@@ -17,9 +17,15 @@
     income: [
       ["💰", "Salário"],
       ["💵", "Renda extra"],
-      ["📈", "Investimentos"],
       ["🎁", "Recebimentos"],
       ["📦", "Outros"]
+    ],
+    investment: [
+      ["🏦", "CDB"],
+      ["🏦", "LCI"],
+      ["🏦", "LCA"],
+      ["📈", "Tesouro Direto IPCA+"],
+      ["🛡️", "Tesouro Direto Selic"]
     ]
   };
 
@@ -59,6 +65,7 @@
 
     monthIncome: $("monthIncome"),
     monthExpense: $("monthExpense"),
+    monthInvestment: $("monthInvestment"),
     monthBalance: $("monthBalance"),
     allTimeBalance: $("allTimeBalance"),
 
@@ -200,15 +207,10 @@
   }
 
   function totals(items) {
-    const income = items
-      .filter(t => t.type === "income")
-      .reduce((sum, t) => sum + t.amount, 0);
-
-    const expense = items
-      .filter(t => t.type === "expense")
-      .reduce((sum, t) => sum + t.amount, 0);
-
-    return { income, expense, balance: income - expense };
+    const income = items.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+    const expense = items.filter(t => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+    const investment = items.filter(t => t.type === "investment").reduce((sum, t) => sum + t.amount, 0);
+    return { income, expense, investment, balance: income - expense - investment };
   }
 
   function renderDashboard() {
@@ -221,6 +223,7 @@
 
     els.monthIncome.textContent = currency.format(monthTotals.income);
     els.monthExpense.textContent = currency.format(monthTotals.expense);
+    els.monthInvestment.textContent = currency.format(monthTotals.investment);
     els.monthBalance.textContent = currency.format(monthTotals.balance);
     els.allTimeBalance.textContent = currency.format(allTotals.balance);
 
@@ -232,6 +235,7 @@
 
     renderCategoryBreakdown(monthItems);
     renderTransactionList(els.recentTransactions, monthItems.slice(0, 5), { actions: false });
+    if (window.FinanceInvestments) FinanceInvestments.refresh(selectedMonth);
   }
 
   function renderCategoryBreakdown(items) {
@@ -270,19 +274,21 @@
   }
 
   function transactionHTML(t, actions) {
-    const sign = t.type === "income" ? "+" : "−";
-    const valueClass = t.type === "income" ? "positive" : "negative";
-    const icon = t.type === "income" ? "↑" : "↓";
+    const presentation = {
+      income: { sign: "+", valueClass: "positive", icon: "↑" },
+      expense: { sign: "−", valueClass: "negative", icon: "↓" },
+      investment: { sign: "↗", valueClass: "investment-color", icon: "◆" }
+    }[t.type] || { sign: "", valueClass: "", icon: "•" };
 
     return `
       <article class="transaction" data-id="${escapeHTML(t.id)}">
-        <div class="transaction-icon ${t.type}">${icon}</div>
+        <div class="transaction-icon ${t.type}">${presentation.icon}</div>
         <div class="transaction-main">
           <p class="transaction-description">${escapeHTML(t.description)}</p>
           <p class="transaction-meta">${escapeHTML(t.category)} · ${displayDate(t.date)}</p>
         </div>
         <div class="transaction-side">
-          <span class="transaction-value ${valueClass}">${sign} ${currency.format(t.amount)}</span>
+          <span class="transaction-value ${presentation.valueClass}">${presentation.sign} ${currency.format(t.amount)}</span>
           ${actions ? `
             <div class="transaction-actions">
               <button class="mini-action edit" data-action="edit" data-id="${escapeHTML(t.id)}" type="button">Editar</button>
@@ -296,7 +302,7 @@
     if (!items.length) {
       container.innerHTML = emptyState(
         "Nenhuma movimentação",
-        "Use a aba Lançamentos para adicionar uma entrada ou saída."
+        "Use a aba Lançamentos para adicionar uma entrada, saída ou investimento."
       );
       return;
     }
@@ -350,6 +356,7 @@
         label: labelRaw.charAt(0).toUpperCase() + labelRaw.slice(1),
         income: t.income,
         expense: t.expense,
+        investment: t.investment,
         balance: t.balance
       });
     }
@@ -369,6 +376,7 @@
           <div class="history-values">
             <span class="positive">Entradas ${currency.format(item.income)}</span>
             <span class="negative">Saídas ${currency.format(item.expense)}</span>
+            <span class="investment-color">Investido ${currency.format(item.investment)}</span>
           </div>
         </div>
         <div class="history-balance ${item.balance > 0 ? "positive" : item.balance < 0 ? "negative" : ""}">
@@ -457,6 +465,7 @@
     renderTransactionFilters();
     renderAllTransactions();
     renderHistory();
+    if (window.FinanceInvestments) await FinanceInvestments.refresh(selectedMonth);
     refreshStorageInfo().catch(() => {});
   }
 
@@ -475,6 +484,7 @@
       renderAllTransactions();
     }
     if (viewName === "history") renderHistory();
+    if (viewName === "investments" && window.FinanceInvestments) FinanceInvestments.refresh(selectedMonth);
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -546,7 +556,8 @@
       category,
       date,
       createdAt: existing?.createdAt || now,
-      updatedAt: now
+      updatedAt: now,
+      deleted: false
     };
 
     await FinanceStorage.put(transaction);
@@ -559,14 +570,15 @@
 
   async function importBackup(file) {
     try {
-      const items = await FinanceBackup.readBackupFile(file);
-      const message = items.length
-        ? `O backup possui ${items.length} movimentações. Importar substituirá todos os dados atuais deste navegador. Continuar?`
-        : "O backup está vazio. Importar apagará os dados atuais. Continuar?";
+      const data = await FinanceBackup.readBackupFile(file);
+      const message = `O backup possui ${data.transactions.length} movimentações e ${data.investmentSnapshots.length} atualizações de carteira. Importar substituirá todos os dados atuais deste navegador. Continuar?`;
 
       if (!confirm(message)) return;
 
-      await FinanceStorage.replaceAll(items);
+      await Promise.all([
+        FinanceStorage.replaceAll(data.transactions),
+        FinanceStorage.replaceAllSnapshots(data.investmentSnapshots)
+      ]);
       if (FinanceCloud.isAuthenticated() && navigator.onLine) {
         await FinanceCloud.replaceRemoteFromLocal();
       }
@@ -599,14 +611,14 @@
     }
 
     if (FinanceCloud.isAuthenticated()) {
-      await FinanceStorage.markAllDeleted();
+      await Promise.all([FinanceStorage.markAllDeleted(), FinanceStorage.markAllSnapshotsDeleted()]);
       await syncAfterChange();
     } else {
-      await FinanceStorage.clear();
+      await Promise.all([FinanceStorage.clear(), FinanceStorage.clearSnapshots()]);
     }
     resetForm();
     await refreshAll();
-    showToast("Todos os lançamentos foram apagados.");
+    showToast("Todos os dados financeiros foram apagados.");
   }
 
   function registerEvents() {
@@ -660,7 +672,10 @@
       if (button.dataset.action === "delete") deleteTransaction(button.dataset.id);
     });
 
-    els.exportBackup.addEventListener("click", () => FinanceBackup.exportBackup(transactions));
+    els.exportBackup.addEventListener("click", async () => {
+      const snapshots = await FinanceStorage.getAllSnapshots();
+      FinanceBackup.exportBackup(transactions, snapshots);
+    });
 
     els.importBackup.addEventListener("change", () => {
       const [file] = els.importBackup.files;
@@ -739,6 +754,7 @@
     window.addEventListener("resize", () => {
       renderDashboard();
       renderHistory();
+      if (window.FinanceInvestments) FinanceInvestments.refresh(selectedMonth);
     });
 
     window.addEventListener("beforeinstallprompt", event => {
@@ -769,6 +785,7 @@
       els.date.value = localToday();
       setCategoryOptions();
       registerEvents();
+      if (window.FinanceInvestments) FinanceInvestments.init();
       await FinanceCloud.init();
       renderCloudState();
 

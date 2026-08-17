@@ -1,7 +1,7 @@
 {
   "name": "Minhas Finanças",
   "short_name": "Finanças",
-  "description": "Controle financeiro pessoal com histórico mensal, gráficos e backup local.",
+  "description": "Controle financeiro pessoal com histórico, investimentos, gráficos, backup e sincronização.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

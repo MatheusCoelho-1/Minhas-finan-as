@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
-  <meta name="description" content="Controle financeiro pessoal com histórico, gráficos e backup local.">
+  <meta name="description" content="Controle financeiro pessoal com histórico, investimentos, gráficos, backup e sincronização.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Finanças">
@@ -50,8 +50,13 @@
             <strong class="money negative" id="monthExpense">R$ 0,00</strong>
           </article>
 
+          <article class="summary-card card investment-card">
+            <span class="summary-label">Investido no mês</span>
+            <strong class="money investment-color" id="monthInvestment">R$ 0,00</strong>
+          </article>
+
           <article class="summary-card card balance-card">
-            <span class="summary-label">Saldo do mês</span>
+            <span class="summary-label">Saldo disponível</span>
             <strong class="money" id="monthBalance">R$ 0,00</strong>
           </article>
 
@@ -70,11 +75,29 @@
             <button class="text-button" type="button" data-nav-target="history">Ver histórico</button>
           </div>
           <div class="chart-wrap">
-            <canvas id="sixMonthChart" height="210" aria-label="Gráfico de entradas e saídas dos últimos seis meses"></canvas>
+            <canvas id="sixMonthChart" height="210" aria-label="Gráfico de entradas, investimentos e saídas dos últimos seis meses"></canvas>
           </div>
           <div class="chart-legend">
-            <span><i class="dot income-dot"></i> Entradas</span>
+            <span><i class="dot income-dot"></i> Entrada disponível</span>
+            <span><i class="dot investment-dot"></i> Parte investida</span>
             <span><i class="dot expense-dot"></i> Saídas</span>
+          </div>
+          <p class="chart-note">A faixa azul ocupa a parte da entrada mensal destinada a investimentos.</p>
+        </section>
+
+        <section class="card section-card investment-highlight">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Investimentos</p>
+              <h2>Resumo da carteira</h2>
+            </div>
+            <button class="text-button" type="button" data-nav-target="investments">Abrir investimentos</button>
+          </div>
+          <div class="investment-mini-grid">
+            <div class="mini-metric"><span>Patrimônio estimado</span><strong id="homeInvestmentGross">—</strong></div>
+            <div class="mini-metric"><span>Aportes do mês</span><strong class="investment-color" id="homeInvestmentContribution">R$ 0,00</strong></div>
+            <div class="mini-metric"><span>Rendimento do mês</span><strong id="homeInvestmentReturn">—</strong></div>
+            <div class="mini-metric"><span>% das entradas investido</span><strong id="homeInvestmentRate">0%</strong></div>
           </div>
         </section>
 
@@ -132,6 +155,7 @@
               <select id="type">
                 <option value="expense">Saída / Gasto</option>
                 <option value="income">Entrada / Ganho</option>
+                <option value="investment">Investimento / Aporte</option>
               </select>
             </div>
 
@@ -147,6 +171,7 @@
 
             <button class="primary-button span-2" id="submitButton" type="submit">Adicionar movimentação</button>
           </form>
+          <p class="helper-text form-helper">Investimentos são tratados como aportes: reduzem o saldo disponível e passam a compor sua carteira.</p>
         </section>
 
         <section class="card section-card">
@@ -164,11 +189,79 @@
               <option value="all">Todos os tipos</option>
               <option value="income">Entradas</option>
               <option value="expense">Saídas</option>
+              <option value="investment">Investimentos</option>
             </select>
           </div>
 
           <div id="allTransactions" class="transaction-list"></div>
         </section>
+      </section>
+
+      <!-- INVESTIMENTOS -->
+      <section class="view" id="view-investments" data-view="investments">
+        <div class="inner-tabs card compact">
+          <button class="inner-tab active" type="button" data-investment-tab="portfolio">Carteira</button>
+          <button class="inner-tab" type="button" data-investment-tab="returns">Rendimentos</button>
+        </div>
+
+        <div class="investment-panel active" data-investment-panel="portfolio">
+          <div class="investment-summary-grid">
+            <article class="summary-card card"><span class="summary-label">Carteira estimada atual</span><strong class="money investment-color" id="investmentEstimatedGross">R$ 0,00</strong></article>
+            <article class="summary-card card"><span class="summary-label">Último bruto informado</span><strong class="money" id="investmentLastGross">—</strong></article>
+            <article class="summary-card card"><span class="summary-label">Aportes acumulados</span><strong class="money investment-color" id="investmentTotalContributions">R$ 0,00</strong></article>
+            <article class="summary-card card"><span class="summary-label">Último rendimento</span><strong class="money" id="investmentLatestReturn">—</strong></article>
+          </div>
+
+          <section class="card section-card">
+            <div class="section-heading"><div><p class="section-kicker">Composição</p><h2>Distribuição da carteira</h2></div></div>
+            <div class="pie-layout">
+              <div class="pie-wrap"><canvas id="investmentPieChart" height="250" aria-label="Gráfico de pizza da carteira"></canvas></div>
+              <div id="investmentAllocationSummary" class="allocation-summary"></div>
+            </div>
+            <p class="chart-note" id="allocationDataNote"></p>
+          </section>
+
+          <section class="card section-card">
+            <div class="section-heading">
+              <div><p class="section-kicker">Atualização</p><h2 id="snapshotFormTitle">Informar valores brutos atuais</h2></div>
+              <button id="cancelSnapshotEdit" class="text-button hidden" type="button">Cancelar edição</button>
+            </div>
+            <p class="helper-text">Informe quanto cada investimento vale hoje, já incluindo o rendimento mostrado pela instituição financeira. O total bruto é calculado automaticamente.</p>
+            <form id="snapshotForm" class="snapshot-form" autocomplete="off">
+              <input type="hidden" id="snapshotEditingId">
+              <div class="field snapshot-date-field"><label for="snapshotDate">Data da atualização</label><input id="snapshotDate" type="date" required></div>
+              <div id="snapshotCategoryFields" class="snapshot-category-fields"></div>
+              <div class="gross-total-box"><span>Valor bruto total</span><strong id="snapshotGrossTotal">R$ 0,00</strong></div>
+              <div class="calculation-preview">
+                <div><span>Último bruto anterior</span><strong id="snapshotPreviousGross">—</strong></div>
+                <div><span>Aportes desde a última atualização</span><strong class="investment-color" id="snapshotContributions">R$ 0,00</strong></div>
+                <div><span>Rendimento calculado</span><strong id="snapshotReturnPreview">—</strong></div>
+              </div>
+              <button class="primary-button full-width" id="saveSnapshotButton" type="submit">Salvar atualização da carteira</button>
+            </form>
+          </section>
+
+          <section class="card section-card">
+            <div class="section-heading"><div><p class="section-kicker">Medições</p><h2>Histórico de valores brutos</h2></div></div>
+            <div id="snapshotHistory" class="snapshot-history"></div>
+          </section>
+        </div>
+
+        <div class="investment-panel" data-investment-panel="returns">
+          <section class="card section-card no-top-margin">
+            <div class="section-heading">
+              <div><p class="section-kicker">Performance</p><h2>Rendimento mensal</h2></div>
+              <select id="returnRange" class="small-select" aria-label="Período do rendimento"><option value="6">6 meses</option><option value="12" selected>12 meses</option><option value="24">24 meses</option></select>
+            </div>
+            <div class="chart-wrap"><canvas id="investmentReturnChart" height="240" aria-label="Gráfico de rendimento mensal"></canvas></div>
+            <div class="chart-legend"><span><i class="dot return-positive-dot"></i> Positivo</span><span><i class="dot return-negative-dot"></i> Negativo</span></div>
+            <p class="chart-note">Rendimento = bruto atual − (bruto anterior + aportes desde a última atualização).</p>
+          </section>
+          <section class="card section-card">
+            <div class="section-heading"><div><p class="section-kicker">Resumo</p><h2>Mês a mês</h2></div></div>
+            <div id="investmentReturnHistory" class="return-history"></div>
+          </section>
+        </div>
       </section>
 
       <!-- HISTÓRICO -->
@@ -189,7 +282,8 @@
             <canvas id="historyChart" height="240" aria-label="Gráfico do histórico mensal"></canvas>
           </div>
           <div class="chart-legend">
-            <span><i class="dot income-dot"></i> Entradas</span>
+            <span><i class="dot income-dot"></i> Entrada disponível</span>
+            <span><i class="dot investment-dot"></i> Parte investida</span>
             <span><i class="dot expense-dot"></i> Saídas</span>
           </div>
         </section>
@@ -266,7 +360,7 @@
           </div>
 
           <p class="helper-text">
-            Seus lançamentos ficam no banco de dados local deste navegador. Exporte um backup periodicamente para poder restaurar tudo se trocar de celular ou limpar os dados do navegador.
+            O backup inclui movimentações, aportes e atualizações de valor bruto da carteira.
           </p>
 
           <div class="settings-actions">
@@ -327,15 +421,15 @@
               <h2>Limpar dados</h2>
             </div>
           </div>
-          <p class="helper-text">Esta ação apaga todos os lançamentos deste navegador. Exporte um backup antes.</p>
-          <button class="danger-button full-width" id="clearAllData" type="button">Apagar todas as movimentações</button>
+          <p class="helper-text">Esta ação apaga movimentações e histórico da carteira. Exporte um backup antes.</p>
+          <button class="danger-button full-width" id="clearAllData" type="button">Apagar todos os dados financeiros</button>
         </section>
 
-        <p class="version-text">Minhas Finanças V2 · PWA local-first</p>
+        <p class="version-text">Minhas Finanças V4 · Investimentos + sincronização</p>
       </section>
     </main>
 
-    <nav class="bottom-nav" aria-label="Navegação principal">
+    <nav class="bottom-nav bottom-nav-five" aria-label="Navegação principal">
       <button class="nav-item active" type="button" data-nav="dashboard">
         <span class="nav-icon">⌂</span>
         <span>Início</span>
@@ -343,6 +437,10 @@
       <button class="nav-item" type="button" data-nav="transactions">
         <span class="nav-icon">＋</span>
         <span>Lançamentos</span>
+      </button>
+      <button class="nav-item" type="button" data-nav="investments">
+        <span class="nav-icon">◆</span>
+        <span>Investimentos</span>
       </button>
       <button class="nav-item" type="button" data-nav="history">
         <span class="nav-icon">▥</span>
@@ -363,6 +461,7 @@
   <script src="./js/cloud.js"></script>
   <script src="./js/charts.js"></script>
   <script src="./js/backup.js"></script>
+  <script src="./js/investments.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

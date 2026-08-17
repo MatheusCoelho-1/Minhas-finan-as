@@ -2,12 +2,20 @@
   "use strict";
 
   const DB_NAME = "MinhasFinancasDB";
-  const DB_VERSION = 1;
-  const STORE = "transactions";
+  const DB_VERSION = 2;
+  const TRANSACTIONS_STORE = "transactions";
+  const SNAPSHOTS_STORE = "investmentSnapshots";
   const OLD_STORAGE_KEY = "minhas-financas-transacoes-v1";
   const MIGRATION_FLAG = "minhas-financas-v2-migrated";
 
   let dbPromise = null;
+
+  function requestToPromise(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
 
   function openDB() {
     if (dbPromise) return dbPromise;
@@ -17,11 +25,17 @@
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const store = db.createObjectStore(STORE, { keyPath: "id" });
+
+        if (!db.objectStoreNames.contains(TRANSACTIONS_STORE)) {
+          const store = db.createObjectStore(TRANSACTIONS_STORE, { keyPath: "id" });
           store.createIndex("date", "date", { unique: false });
           store.createIndex("type", "type", { unique: false });
           store.createIndex("category", "category", { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains(SNAPSHOTS_STORE)) {
+          const store = db.createObjectStore(SNAPSHOTS_STORE, { keyPath: "id" });
+          store.createIndex("date", "date", { unique: false });
         }
       };
 
@@ -32,121 +46,87 @@
     return dbPromise;
   }
 
-  async function withStore(mode, callback) {
+  async function getAllFrom(storeName) {
     const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const store = tx.objectStore(STORE);
-      let result;
+    const tx = db.transaction(storeName, "readonly");
+    const result = await requestToPromise(tx.objectStore(storeName).getAll());
 
-      try {
-        result = callback(store);
-      } catch (error) {
-        reject(error);
-        return;
-      }
-
-      tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error("Transação abortada."));
-    });
-  }
-
-  function requestToPromise(request) {
-    return new Promise((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  }
-
-  async function getAllRaw() {
-    const db = await openDB();
-    const tx = db.transaction(STORE, "readonly");
-    const store = tx.objectStore(STORE);
-    const result = await requestToPromise(store.getAll());
     return result.sort((a, b) => {
-      const dateOrder = String(b.date).localeCompare(String(a.date));
-      if (dateOrder !== 0) return dateOrder;
-      return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+      const byDate = String(b.date || "").localeCompare(String(a.date || ""));
+      if (byDate !== 0) return byDate;
+      return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
     });
   }
 
-  async function getAll() {
-    const result = await getAllRaw();
-    return result.filter(item => !item.deleted);
-  }
-
-  async function get(id) {
+  async function getFrom(storeName, id) {
     const db = await openDB();
-    const tx = db.transaction(STORE, "readonly");
-    return requestToPromise(tx.objectStore(STORE).get(id));
+    const tx = db.transaction(storeName, "readonly");
+    return requestToPromise(tx.objectStore(storeName).get(id));
   }
 
-  async function put(transaction) {
+  async function putInto(storeName, item) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(transaction);
-      tx.oncomplete = () => resolve(transaction);
+      const tx = db.transaction(storeName, "readwrite");
+      tx.objectStore(storeName).put(item);
+      tx.oncomplete = () => resolve(item);
       tx.onerror = () => reject(tx.error);
     });
   }
 
-  async function remove(id) {
-    const existing = await get(id);
-    if (!existing) return;
-
-    const tombstone = {
-      ...existing,
-      deleted: true,
-      updatedAt: new Date().toISOString()
-    };
-
-    await put(tombstone);
-  }
-
-  async function hardRemove(id) {
+  async function clearStore(storeName) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(id);
+      const tx = db.transaction(storeName, "readwrite");
+      tx.objectStore(storeName).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   }
 
-  async function clear() {
+  async function replaceStore(storeName, items) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  async function markAllDeleted() {
-    const items = await getAllRaw();
-    const now = new Date().toISOString();
-    const updated = items.map(item => ({
-      ...item,
-      deleted: true,
-      updatedAt: now
-    }));
-    await replaceAll(updated);
-  }
-
-  async function replaceAll(items) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const store = tx.objectStore(STORE);
+      const tx = db.transaction(storeName, "readwrite");
+      const store = tx.objectStore(storeName);
       store.clear();
       items.forEach(item => store.put(item));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
   }
+
+  async function tombstone(storeName, id) {
+    const existing = await getFrom(storeName, id);
+    if (!existing) return;
+    return putInto(storeName, { ...existing, deleted: true, updatedAt: new Date().toISOString() });
+  }
+
+  async function markStoreDeleted(storeName) {
+    const items = await getAllFrom(storeName);
+    const now = new Date().toISOString();
+    await replaceStore(storeName, items.map(item => ({ ...item, deleted: true, updatedAt: now })));
+  }
+
+  // Transactions
+  async function getAllRaw() { return getAllFrom(TRANSACTIONS_STORE); }
+  async function getAll() { return (await getAllRaw()).filter(item => !item.deleted); }
+  async function get(id) { return getFrom(TRANSACTIONS_STORE, id); }
+  async function put(item) { return putInto(TRANSACTIONS_STORE, item); }
+  async function remove(id) { return tombstone(TRANSACTIONS_STORE, id); }
+  async function clear() { return clearStore(TRANSACTIONS_STORE); }
+  async function markAllDeleted() { return markStoreDeleted(TRANSACTIONS_STORE); }
+  async function replaceAll(items) { return replaceStore(TRANSACTIONS_STORE, items); }
+
+  // Investment snapshots
+  async function getAllSnapshotsRaw() { return getAllFrom(SNAPSHOTS_STORE); }
+  async function getAllSnapshots() { return (await getAllSnapshotsRaw()).filter(item => !item.deleted); }
+  async function getSnapshot(id) { return getFrom(SNAPSHOTS_STORE, id); }
+  async function putSnapshot(item) { return putInto(SNAPSHOTS_STORE, item); }
+  async function removeSnapshot(id) { return tombstone(SNAPSHOTS_STORE, id); }
+  async function clearSnapshots() { return clearStore(SNAPSHOTS_STORE); }
+  async function markAllSnapshotsDeleted() { return markStoreDeleted(SNAPSHOTS_STORE); }
+  async function replaceAllSnapshots(items) { return replaceStore(SNAPSHOTS_STORE, items); }
 
   function normalizeOldType(type) {
     if (type === "income" || type === "entrada") return "income";
@@ -179,9 +159,8 @@
     for (const item of oldItems) {
       const amount = Number(item.amount ?? item.valor);
       if (!Number.isFinite(amount) || amount <= 0) continue;
-
       const type = normalizeOldType(item.type ?? item.tipo);
-      const transaction = {
+      await put({
         id: String(item.id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)),
         description: String(item.description ?? item.descricao ?? "Movimentação").trim(),
         amount: Math.round(amount * 100) / 100,
@@ -191,9 +170,7 @@
         createdAt: item.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         deleted: false
-      };
-
-      await put(transaction);
+      });
       migrated += 1;
     }
 
@@ -203,15 +180,9 @@
 
   window.FinanceStorage = {
     openDB,
-    getAll,
-    getAllRaw,
-    get,
-    put,
-    remove,
-    hardRemove,
-    clear,
-    markAllDeleted,
-    replaceAll,
+    getAll, getAllRaw, get, put, remove, clear, markAllDeleted, replaceAll,
+    getAllSnapshots, getAllSnapshotsRaw, getSnapshot, putSnapshot, removeSnapshot,
+    clearSnapshots, markAllSnapshotsDeleted, replaceAllSnapshots,
     migrateFromV1
   };
 })();

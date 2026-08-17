@@ -1,4 +1,4 @@
-const CACHE_NAME = "minhas-financas-v3-cache-v1";
+const CACHE_NAME = "minhas-financas-v4-cache-v1";
 
 const APP_SHELL = [
   "./",
@@ -9,6 +9,7 @@ const APP_SHELL = [
   "./js/cloud.js",
   "./js/charts.js",
   "./js/backup.js",
+  "./js/investments.js",
   "./js/app.js",
   "./manifest.json",
   "./supabase-setup.sql",

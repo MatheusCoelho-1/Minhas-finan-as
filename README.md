@@ -1,31 +1,43 @@
-# Minhas Finanças V3 — Sincronização gratuita
+# Minhas Finanças V4 — Investimentos
 
-Arquitetura:
+## Novidades
 
-- GitHub Pages: interface/PWA
-- IndexedDB: banco local/offline em cada aparelho
-- Supabase: login + banco online para sincronização
-- RLS: cada usuário só acessa as próprias movimentações
+- Novo tipo de lançamento: **Investimento / Aporte**
+- Categorias: CDB, LCI, LCA, Tesouro Direto IPCA+ e Tesouro Direto Selic
+- A parte investida da barra de entradas aparece em **azul**
+- Nova aba inferior **Investimentos**
+- Gráfico de pizza da carteira
+- Valores por categoria
+- Atualização manual de valores brutos
+- Rendimento calculado por:
+  `bruto atual - (bruto anterior + aportes desde a última atualização)`
+- Histórico de rendimento mensal
+- Sincronização Supabase dos dados de investimento
+- Backup JSON inclui a carteira
 
-## Configuração
+## Atualizando uma V3 que já funciona
 
-1. Crie um projeto no Supabase.
-2. Execute `supabase-setup.sql` no SQL Editor.
-3. Copie o Project URL e a Publishable key.
-4. Cole os dois valores em `js/supabase-config.js`.
-5. Envie os arquivos ao GitHub.
-6. Abra o aplicativo em Ajustes → Sincronização.
-7. Crie uma conta ou entre com a mesma conta em todos os aparelhos.
+Este pacote **não contém** o seu `js/supabase-config.js` configurado.
+Isso é proposital: ao enviar a V4 ao mesmo repositório, o arquivo configurado que já está no GitHub continuará intacto.
 
-## Segurança
+### Ordem correta
 
-É correto colocar a Publishable key no frontend com RLS habilitado.
-NUNCA coloque Secret key ou service_role key no GitHub ou no navegador.
+1. No Supabase SQL Editor execute `supabase-v4-migration.sql`.
+2. Envie o conteúdo deste pacote ao mesmo repositório GitHub.
+3. Não apague `js/supabase-config.js` do repositório.
+4. Aguarde o GitHub Pages republicar.
+5. Force uma atualização do app uma vez.
 
-## Sincronização
+## Primeira atualização de investimentos
 
-O app continua local-first:
-- sem internet: grava no IndexedDB;
-- com internet + login: sincroniza automaticamente;
-- conflitos: vence a alteração com `updatedAt` mais recente;
-- exclusões usam tombstones para não reaparecerem em outro dispositivo.
+Como você já investe, vá em **Investimentos → Carteira** e informe o valor bruto atual de cada categoria.
+A primeira medição vira a base e, por definição, ainda não gera rendimento.
+
+Depois, cadastre os novos aportes normalmente em **Lançamentos**. Na próxima atualização da carteira, o rendimento será calculado automaticamente.
+
+Exemplo:
+
+- bruto anterior: R$ 10.000
+- novos aportes: R$ 1.000
+- bruto atual: R$ 11.250
+- rendimento: R$ 250
