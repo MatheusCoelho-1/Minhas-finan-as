@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="description" content="Controle financeiro pessoal com histórico, gráficos e backup local.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Finanças">
+  <title>Minhas Finanças</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Controle pessoal</p>
+        <h1>Minhas Finanças</h1>
+      </div>
+      <div class="brand-mark" aria-hidden="true">R$</div>
+    </header>
+
+    <main>
+      <!-- VISÃO GERAL -->
+      <section class="view active" id="view-dashboard" data-view="dashboard">
+        <div class="month-switcher card compact">
+          <button class="icon-button" id="prevMonth" type="button" aria-label="Mês anterior">‹</button>
+          <button class="month-title-button" id="monthPickerButton" type="button">
+            <span class="label">Mês selecionado</span>
+            <strong id="selectedMonthLabel">—</strong>
+          </button>
+          <button class="icon-button" id="nextMonth" type="button" aria-label="Próximo mês">›</button>
+          <input type="month" id="monthPicker" class="visually-hidden" aria-label="Selecionar mês">
+        </div>
+
+        <div class="summary-grid">
+          <article class="summary-card card">
+            <span class="summary-label">Entradas do mês</span>
+            <strong class="money positive" id="monthIncome">R$ 0,00</strong>
+          </article>
+
+          <article class="summary-card card">
+            <span class="summary-label">Saídas do mês</span>
+            <strong class="money negative" id="monthExpense">R$ 0,00</strong>
+          </article>
+
+          <article class="summary-card card balance-card">
+            <span class="summary-label">Saldo do mês</span>
+            <strong class="money" id="monthBalance">R$ 0,00</strong>
+          </article>
+
+          <article class="summary-card card">
+            <span class="summary-label">Saldo acumulado</span>
+            <strong class="money" id="allTimeBalance">R$ 0,00</strong>
+          </article>
+        </div>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Tendência</p>
+              <h2>Últimos 6 meses</h2>
+            </div>
+            <button class="text-button" type="button" data-nav-target="history">Ver histórico</button>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="sixMonthChart" height="210" aria-label="Gráfico de entradas e saídas dos últimos seis meses"></canvas>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot income-dot"></i> Entradas</span>
+            <span><i class="dot expense-dot"></i> Saídas</span>
+          </div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Distribuição</p>
+              <h2>Gastos por categoria</h2>
+            </div>
+          </div>
+          <div id="categoryBreakdown" class="category-breakdown"></div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Recentes</p>
+              <h2>Últimas movimentações</h2>
+            </div>
+            <button class="text-button" type="button" data-nav-target="transactions">Ver todas</button>
+          </div>
+          <div id="recentTransactions" class="transaction-list"></div>
+        </section>
+      </section>
+
+      <!-- MOVIMENTAÇÕES -->
+      <section class="view" id="view-transactions" data-view="transactions">
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Lançamento</p>
+              <h2 id="formTitle">Nova movimentação</h2>
+            </div>
+            <button id="cancelEdit" class="text-button hidden" type="button">Cancelar edição</button>
+          </div>
+
+          <form id="transactionForm" class="form-grid" autocomplete="off">
+            <input type="hidden" id="editingId">
+
+            <div class="field span-2">
+              <label for="description">Descrição</label>
+              <input id="description" maxlength="80" placeholder="Ex.: Mercado, Salário..." required>
+            </div>
+
+            <div class="field">
+              <label for="amount">Valor</label>
+              <div class="money-input">
+                <span>R$</span>
+                <input id="amount" inputmode="decimal" placeholder="0,00" required>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="type">Tipo</label>
+              <select id="type">
+                <option value="expense">Saída / Gasto</option>
+                <option value="income">Entrada / Ganho</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="category">Categoria</label>
+              <select id="category"></select>
+            </div>
+
+            <div class="field">
+              <label for="date">Data</label>
+              <input id="date" type="date" required>
+            </div>
+
+            <button class="primary-button span-2" id="submitButton" type="submit">Adicionar movimentação</button>
+          </form>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading list-controls">
+            <div>
+              <p class="section-kicker">Consulta</p>
+              <h2>Movimentações</h2>
+            </div>
+            <span class="count-pill" id="transactionCount">0 itens</span>
+          </div>
+
+          <div class="filter-row">
+            <select id="transactionMonthFilter" aria-label="Filtrar por mês"></select>
+            <select id="transactionTypeFilter" aria-label="Filtrar por tipo">
+              <option value="all">Todos os tipos</option>
+              <option value="income">Entradas</option>
+              <option value="expense">Saídas</option>
+            </select>
+          </div>
+
+          <div id="allTransactions" class="transaction-list"></div>
+        </section>
+      </section>
+
+      <!-- HISTÓRICO -->
+      <section class="view" id="view-history" data-view="history">
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Comparativo</p>
+              <h2>Histórico mensal</h2>
+            </div>
+            <select id="historyRange" class="small-select" aria-label="Período do histórico">
+              <option value="6">6 meses</option>
+              <option value="12">12 meses</option>
+            </select>
+          </div>
+
+          <div class="chart-wrap">
+            <canvas id="historyChart" height="240" aria-label="Gráfico do histórico mensal"></canvas>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot income-dot"></i> Entradas</span>
+            <span><i class="dot expense-dot"></i> Saídas</span>
+          </div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Resumo</p>
+              <h2>Mês a mês</h2>
+            </div>
+          </div>
+          <div id="historyTable" class="history-list"></div>
+        </section>
+      </section>
+
+      <!-- CONFIGURAÇÕES -->
+      <section class="view" id="view-settings" data-view="settings">
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Segurança dos dados</p>
+              <h2>Backup</h2>
+            </div>
+          </div>
+
+          <p class="helper-text">
+            Seus lançamentos ficam no banco de dados local deste navegador. Exporte um backup periodicamente para poder restaurar tudo se trocar de celular ou limpar os dados do navegador.
+          </p>
+
+          <div class="settings-actions">
+            <button class="primary-button" id="exportBackup" type="button">Exportar backup (.json)</button>
+            <label class="secondary-button file-button">
+              Importar backup
+              <input id="importBackup" type="file" accept=".json,application/json">
+            </label>
+          </div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Armazenamento</p>
+              <h2>Proteção local</h2>
+            </div>
+          </div>
+
+          <div class="status-grid">
+            <div>
+              <span class="status-label">Banco local</span>
+              <strong id="databaseStatus">IndexedDB</strong>
+            </div>
+            <div>
+              <span class="status-label">Persistência</span>
+              <strong id="persistenceStatus">Verificando...</strong>
+            </div>
+            <div>
+              <span class="status-label">Uso estimado</span>
+              <strong id="storageUsage">—</strong>
+            </div>
+          </div>
+
+          <button class="secondary-button full-width" id="requestPersistence" type="button">
+            Solicitar armazenamento persistente
+          </button>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Aplicativo</p>
+              <h2>Instalação</h2>
+            </div>
+          </div>
+
+          <p class="helper-text" id="installHelp">
+            No Android/Chrome, use o botão abaixo quando disponível. No iPhone, abra no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.
+          </p>
+          <button class="primary-button full-width hidden" id="installApp" type="button">Instalar aplicativo</button>
+        </section>
+
+        <section class="card section-card danger-zone">
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Atenção</p>
+              <h2>Limpar dados</h2>
+            </div>
+          </div>
+          <p class="helper-text">Esta ação apaga todos os lançamentos deste navegador. Exporte um backup antes.</p>
+          <button class="danger-button full-width" id="clearAllData" type="button">Apagar todas as movimentações</button>
+        </section>
+
+        <p class="version-text">Minhas Finanças V2 · PWA local-first</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Navegação principal">
+      <button class="nav-item active" type="button" data-nav="dashboard">
+        <span class="nav-icon">⌂</span>
+        <span>Início</span>
+      </button>
+      <button class="nav-item" type="button" data-nav="transactions">
+        <span class="nav-icon">＋</span>
+        <span>Lançamentos</span>
+      </button>
+      <button class="nav-item" type="button" data-nav="history">
+        <span class="nav-icon">▥</span>
+        <span>Histórico</span>
+      </button>
+      <button class="nav-item" type="button" data-nav="settings">
+        <span class="nav-icon">⚙</span>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./js/storage.js"></script>
+  <script src="./js/charts.js"></script>
+  <script src="./js/backup.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
