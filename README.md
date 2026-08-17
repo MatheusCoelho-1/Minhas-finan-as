@@ -1,27 +1,31 @@
-# Minhas Finanças V2
+# Minhas Finanças V3 — Sincronização gratuita
 
-Aplicativo financeiro pessoal PWA, local-first e sem servidor.
+Arquitetura:
 
-## Estrutura
+- GitHub Pages: interface/PWA
+- IndexedDB: banco local/offline em cada aparelho
+- Supabase: login + banco online para sincronização
+- RLS: cada usuário só acessa as próprias movimentações
 
-- `index.html` — interface principal
-- `css/style.css` — visual responsivo
-- `js/storage.js` — banco local IndexedDB e migração da V1
-- `js/charts.js` — gráficos sem bibliotecas externas
-- `js/backup.js` — exportação e importação JSON
-- `js/app.js` — lógica principal
-- `manifest.json` — instalação PWA
-- `service-worker.js` — cache e funcionamento offline
-- `icons/` — ícones do aplicativo
+## Configuração
 
-## Dados
+1. Crie um projeto no Supabase.
+2. Execute `supabase-setup.sql` no SQL Editor.
+3. Copie o Project URL e a Publishable key.
+4. Cole os dois valores em `js/supabase-config.js`.
+5. Envie os arquivos ao GitHub.
+6. Abra o aplicativo em Ajustes → Sincronização.
+7. Crie uma conta ou entre com a mesma conta em todos os aparelhos.
 
-Os dados financeiros **não são gravados no GitHub**.
-Eles ficam no IndexedDB do navegador do aparelho.
+## Segurança
 
-Use **Ajustes → Exportar backup** periodicamente.
+É correto colocar a Publishable key no frontend com RLS habilitado.
+NUNCA coloque Secret key ou service_role key no GitHub ou no navegador.
 
-## GitHub Pages
+## Sincronização
 
-Publique a raiz do repositório (`main` / `(root)`) em:
-Settings → Pages → Deploy from a branch.
+O app continua local-first:
+- sem internet: grava no IndexedDB;
+- com internet + login: sincroniza automaticamente;
+- conflitos: vence a alteração com `updatedAt` mais recente;
+- exclusões usam tombstones para não reaparecerem em outro dispositivo.

@@ -727,3 +727,58 @@ input:focus, select:focus {
     transition: none !important;
   }
 }
+
+
+/* V3 - Sincronização */
+.helper-box {
+  padding: 13px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+
+.auth-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.cloud-account {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.cloud-account > div {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+#cloudBadge.online {
+  background: var(--income-soft);
+  color: var(--income);
+}
+
+#cloudBadge.syncing {
+  background: #fff7e6;
+  color: var(--warning);
+}
+
+#cloudBadge.error {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+@media (min-width: 680px) {
+  .auth-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .cloud-account {
+    grid-template-columns: 1fr 1fr;
+  }
+}

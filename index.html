@@ -210,6 +210,56 @@
         <section class="card section-card">
           <div class="section-heading">
             <div>
+              <p class="section-kicker">Nuvem</p>
+              <h2>Sincronização entre dispositivos</h2>
+            </div>
+            <span class="count-pill" id="cloudBadge">Local</span>
+          </div>
+
+          <div id="cloudNotConfigured" class="helper-box">
+            O Supabase ainda não foi configurado. Preencha <strong>js/supabase-config.js</strong>.
+          </div>
+
+          <div id="cloudLoggedOut" class="hidden">
+            <p class="helper-text">
+              Entre com a mesma conta no celular e no computador. Seus lançamentos continuarão funcionando offline e serão sincronizados quando houver internet.
+            </p>
+
+            <form id="cloudAuthForm" class="auth-grid" autocomplete="on">
+              <div class="field">
+                <label for="cloudEmail">E-mail</label>
+                <input id="cloudEmail" type="email" autocomplete="email" placeholder="seu@email.com" required>
+              </div>
+              <div class="field">
+                <label for="cloudPassword">Senha</label>
+                <input id="cloudPassword" type="password" autocomplete="current-password" minlength="6" placeholder="Sua senha" required>
+              </div>
+              <button class="primary-button" id="cloudSignIn" type="submit">Entrar e sincronizar</button>
+              <button class="secondary-button" id="cloudSignUp" type="button">Criar conta</button>
+            </form>
+          </div>
+
+          <div id="cloudLoggedIn" class="hidden">
+            <div class="cloud-account">
+              <div>
+                <span class="status-label">Conta conectada</span>
+                <strong id="cloudUserEmail">—</strong>
+              </div>
+              <div>
+                <span class="status-label">Última sincronização</span>
+                <strong id="cloudLastSync">—</strong>
+              </div>
+            </div>
+            <div class="settings-actions">
+              <button class="primary-button" id="cloudSyncNow" type="button">Sincronizar agora</button>
+              <button class="secondary-button" id="cloudSignOut" type="button">Sair da conta</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card section-card">
+          <div class="section-heading">
+            <div>
               <p class="section-kicker">Segurança dos dados</p>
               <h2>Backup</h2>
             </div>
@@ -307,7 +357,10 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase-config.js"></script>
   <script src="./js/storage.js"></script>
+  <script src="./js/cloud.js"></script>
   <script src="./js/charts.js"></script>
   <script src="./js/backup.js"></script>
   <script src="./js/app.js"></script>

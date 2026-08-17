@@ -1,14 +1,17 @@
-const CACHE_NAME = "minhas-financas-v2-cache-v1";
+const CACHE_NAME = "minhas-financas-v3-cache-v1";
 
 const APP_SHELL = [
   "./",
   "./index.html",
   "./css/style.css",
+  "./js/supabase-config.js",
   "./js/storage.js",
+  "./js/cloud.js",
   "./js/charts.js",
   "./js/backup.js",
   "./js/app.js",
   "./manifest.json",
+  "./supabase-setup.sql",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png"

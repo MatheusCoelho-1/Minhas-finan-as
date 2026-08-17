@@ -59,7 +59,7 @@
     });
   }
 
-  async function getAll() {
+  async function getAllRaw() {
     const db = await openDB();
     const tx = db.transaction(STORE, "readonly");
     const store = tx.objectStore(STORE);
@@ -69,6 +69,11 @@
       if (dateOrder !== 0) return dateOrder;
       return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
     });
+  }
+
+  async function getAll() {
+    const result = await getAllRaw();
+    return result.filter(item => !item.deleted);
   }
 
   async function get(id) {
@@ -88,6 +93,19 @@
   }
 
   async function remove(id) {
+    const existing = await get(id);
+    if (!existing) return;
+
+    const tombstone = {
+      ...existing,
+      deleted: true,
+      updatedAt: new Date().toISOString()
+    };
+
+    await put(tombstone);
+  }
+
+  async function hardRemove(id) {
     const db = await openDB();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
@@ -105,6 +123,17 @@
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+  }
+
+  async function markAllDeleted() {
+    const items = await getAllRaw();
+    const now = new Date().toISOString();
+    const updated = items.map(item => ({
+      ...item,
+      deleted: true,
+      updatedAt: now
+    }));
+    await replaceAll(updated);
   }
 
   async function replaceAll(items) {
@@ -160,7 +189,8 @@
         category: type === "income" ? "Salário" : "Outros",
         date: oldItemDate(item),
         createdAt: item.createdAt || new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        deleted: false
       };
 
       await put(transaction);
@@ -174,10 +204,13 @@
   window.FinanceStorage = {
     openDB,
     getAll,
+    getAllRaw,
     get,
     put,
     remove,
+    hardRemove,
     clear,
+    markAllDeleted,
     replaceAll,
     migrateFromV1
   };

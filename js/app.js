@@ -96,6 +96,20 @@
     installHelp: $("installHelp"),
     clearAllData: $("clearAllData"),
 
+    cloudBadge: $("cloudBadge"),
+    cloudNotConfigured: $("cloudNotConfigured"),
+    cloudLoggedOut: $("cloudLoggedOut"),
+    cloudLoggedIn: $("cloudLoggedIn"),
+    cloudAuthForm: $("cloudAuthForm"),
+    cloudEmail: $("cloudEmail"),
+    cloudPassword: $("cloudPassword"),
+    cloudSignIn: $("cloudSignIn"),
+    cloudSignUp: $("cloudSignUp"),
+    cloudUserEmail: $("cloudUserEmail"),
+    cloudLastSync: $("cloudLastSync"),
+    cloudSyncNow: $("cloudSyncNow"),
+    cloudSignOut: $("cloudSignOut"),
+
     toast: $("toast")
   };
 
@@ -387,6 +401,56 @@
     }
   }
 
+  function formatSyncTime(iso) {
+    if (!iso) return "Ainda não sincronizado";
+    const d = new Date(iso);
+    return d.toLocaleString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function renderCloudState(state = FinanceCloud.getState()) {
+    const configured = state.configured;
+    const authenticated = state.authenticated;
+
+    els.cloudNotConfigured.classList.toggle("hidden", configured);
+    els.cloudLoggedOut.classList.toggle("hidden", !configured || authenticated);
+    els.cloudLoggedIn.classList.toggle("hidden", !configured || !authenticated);
+
+    els.cloudBadge.classList.remove("online", "syncing", "error");
+
+    if (!configured) {
+      els.cloudBadge.textContent = "Não configurado";
+    } else if (state.error) {
+      els.cloudBadge.textContent = "Erro";
+      els.cloudBadge.classList.add("error");
+    } else if (!navigator.onLine) {
+      els.cloudBadge.textContent = "Offline";
+    } else if (state.syncing) {
+      els.cloudBadge.textContent = "Sincronizando";
+      els.cloudBadge.classList.add("syncing");
+    } else if (authenticated) {
+      els.cloudBadge.textContent = "Sincronizado";
+      els.cloudBadge.classList.add("online");
+    } else {
+      els.cloudBadge.textContent = "Sem login";
+    }
+
+    if (authenticated) {
+      els.cloudUserEmail.textContent = state.user?.email || "Conta conectada";
+      els.cloudLastSync.textContent = formatSyncTime(state.lastSync);
+    }
+  }
+
+  async function syncAfterChange() {
+    if (FinanceCloud.isAuthenticated() && navigator.onLine) {
+      await FinanceCloud.syncNow({ silent: true });
+    }
+  }
+
   async function refreshAll() {
     transactions = await FinanceStorage.getAll();
     renderDashboard();
@@ -453,6 +517,7 @@
     await FinanceStorage.remove(id);
     if (els.editingId.value === id) resetForm();
     await refreshAll();
+    await syncAfterChange();
     showToast("Movimentação excluída.");
   }
 
@@ -488,6 +553,7 @@
     selectedMonth = parseMonthKey(date.slice(0, 7));
     resetForm();
     await refreshAll();
+    await syncAfterChange();
     showToast(editingId ? "Movimentação atualizada." : "Movimentação adicionada.");
   }
 
@@ -501,6 +567,9 @@
       if (!confirm(message)) return;
 
       await FinanceStorage.replaceAll(items);
+      if (FinanceCloud.isAuthenticated() && navigator.onLine) {
+        await FinanceCloud.replaceRemoteFromLocal();
+      }
       await refreshAll();
       showToast("Backup importado com sucesso.");
     } catch (error) {
@@ -529,7 +598,12 @@
       return;
     }
 
-    await FinanceStorage.clear();
+    if (FinanceCloud.isAuthenticated()) {
+      await FinanceStorage.markAllDeleted();
+      await syncAfterChange();
+    } else {
+      await FinanceStorage.clear();
+    }
     resetForm();
     await refreshAll();
     showToast("Todos os lançamentos foram apagados.");
@@ -596,6 +670,72 @@
     els.requestPersistence.addEventListener("click", requestPersistence);
     els.clearAllData.addEventListener("click", clearAll);
 
+    els.cloudAuthForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        els.cloudSignIn.disabled = true;
+        await FinanceCloud.signIn(
+          els.cloudEmail.value.trim(),
+          els.cloudPassword.value
+        );
+        await refreshAll();
+        showToast("Conta conectada e sincronizada.");
+      } catch (error) {
+        alert(`Não foi possível entrar.\n\n${error.message}`);
+      } finally {
+        els.cloudSignIn.disabled = false;
+      }
+    });
+
+    els.cloudSignUp.addEventListener("click", async () => {
+      const email = els.cloudEmail.value.trim();
+      const password = els.cloudPassword.value;
+
+      if (!email || password.length < 6) {
+        showToast("Informe e-mail e uma senha com pelo menos 6 caracteres.");
+        return;
+      }
+
+      try {
+        els.cloudSignUp.disabled = true;
+        const data = await FinanceCloud.signUp(email, password);
+
+        if (data.session) {
+          showToast("Conta criada e conectada.");
+        } else {
+          alert(
+            "Conta criada. O Supabase enviou um e-mail de confirmação. " +
+            "Confirme o endereço e depois volte ao aplicativo para entrar."
+          );
+        }
+      } catch (error) {
+        alert(`Não foi possível criar a conta.\n\n${error.message}`);
+      } finally {
+        els.cloudSignUp.disabled = false;
+      }
+    });
+
+    els.cloudSyncNow.addEventListener("click", async () => {
+      await FinanceCloud.syncNow();
+      await refreshAll();
+      showToast("Sincronização concluída.");
+    });
+
+    els.cloudSignOut.addEventListener("click", async () => {
+      await FinanceCloud.signOut();
+      renderCloudState();
+      showToast("Você saiu da conta.");
+    });
+
+    window.addEventListener("finance-cloud-status", event => {
+      renderCloudState(event.detail);
+    });
+
+    window.addEventListener("finance-cloud-change", async () => {
+      await refreshAll();
+      renderCloudState();
+    });
+
     window.addEventListener("resize", () => {
       renderDashboard();
       renderHistory();
@@ -629,9 +769,12 @@
       els.date.value = localToday();
       setCategoryOptions();
       registerEvents();
+      await FinanceCloud.init();
+      renderCloudState();
 
       const migrated = await FinanceStorage.migrateFromV1();
       await refreshAll();
+      await syncAfterChange();
 
       if (migrated > 0) {
         showToast(`${migrated} movimentação${migrated === 1 ? "" : "ões"} da V1 migrada${migrated === 1 ? "" : "s"}.`);
